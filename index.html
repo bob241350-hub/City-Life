@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CITY LIFE — 3D prototyp</title>
+<title>CITY LIFE — 3D mesto</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -18,6 +18,9 @@
   #center { position:fixed; inset:0; display:grid; place-items:center; pointer-events:none; z-index:1; }
   #message { opacity:0; transition:opacity .2s; background:rgba(5,12,18,.75); padding:12px 18px; border-radius:10px; font-size:14px; }
   #loading { position:fixed; inset:0; display:grid; place-items:center; z-index:5; background:#101820; color:#fff; font-size:16px; }
+  #garage { position:fixed; right:16px; top:16px; z-index:3; width:210px; }
+  #garage select { width:100%; margin-top:7px; padding:8px; border-radius:7px; color:#fff; background:#17232b; border:1px solid #53616b; }
+  #garage small { display:block; margin-top:6px; color:#c7d4df; line-height:1.4; }
   @media(max-width:600px){ #help{left:12px;right:12px;bottom:12px;max-width:none} #hud{top:12px;left:12px} }
 </style>
 </head>
@@ -30,8 +33,9 @@
     <div id="status">Rýchlosť: 0 km/h<br>Režim: voľná jazda</div>
   </div>
 </div>
+<div id="garage" class="panel"><strong>GARÁŽ</strong><select id="carSelect"></select><small>Autá môžeš meniť aj klávesmi 1–0.</small></div>
 <div id="center"><div id="message"></div></div>
-<div id="help" class="panel"><strong>OVLÁDANIE</strong><br>W / ↑ — plyn &nbsp; S / ↓ — brzda / spiatočka<br>A / ← a D / → — zatáčanie<br>Medzerník — ručná brzda<br>R — vrátiť auto na cestu</div>
+<div id="help" class="panel"><strong>OVLÁDANIE</strong><br>W / ↑ — plyn &nbsp; S / ↓ — brzda / spiatočka<br>A / ← a D / → — zatáčanie<br>Medzerník — ručná brzda<br>1–0 — výber auta &nbsp; R — reset</div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
@@ -45,8 +49,8 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9bb7c8);
-scene.fog = new THREE.Fog(0x9bb7c8, 95, 250);
-const camera = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, .1, 400);
+scene.fog = new THREE.Fog(0x9bb7c8, 125, 340);
+const camera = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, .1, 600);
 
 scene.add(new THREE.HemisphereLight(0xdcecff, 0x52604e, 2.0));
 const sun = new THREE.DirectionalLight(0xfff0d7, 2.4);
@@ -61,7 +65,7 @@ const groundMat=mat(0x64745e), roadMat=mat(0x30363c), lineMat=mat(0xe4e0c9);
 const sidewalkMat=mat(0x9a9b91), glassMat=new THREE.MeshStandardMaterial({color:0x8db6c8,roughness:.3,metalness:.15});
 const world = new THREE.Group(); scene.add(world);
 
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(360,360),groundMat);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(520,520),groundMat);
 ground.rotation.x=-Math.PI/2; ground.position.y=-.08; ground.receiveShadow=true; world.add(ground);
 
 function box(parent,w,h,d,x,y,z,material,cast=true){
@@ -70,13 +74,13 @@ function box(parent,w,h,d,x,y,z,material,cast=true){
 }
 
 // Grid of broad roads and sidewalks.
-for(let i=-3;i<=3;i++){
+for(let i=-4;i<=4;i++){
   const p=i* thirty();
-  const roadV=new THREE.Mesh(new THREE.PlaneGeometry(13,360),roadMat);
+  const roadV=new THREE.Mesh(new THREE.PlaneGeometry(13,520),roadMat);
   roadV.rotation.x=-Math.PI/2; roadV.position.set(p,.005,0); world.add(roadV);
-  const roadH=new THREE.Mesh(new THREE.PlaneGeometry(360,13),roadMat);
+  const roadH=new THREE.Mesh(new THREE.PlaneGeometry(520,13),roadMat);
   roadH.rotation.x=-Math.PI/2; roadH.position.set(0,.006,p); world.add(roadH);
-  for(let n=-5;n<=5;n++){
+  for(let n=-6;n<=6;n++){
     const z=n*12;
     if(Math.abs(z-p)>8){
       box(world,.16,.025,4.2,p,.035,z,lineMat,false);
@@ -88,7 +92,7 @@ function thirty(){return 42;}
 
 // Buildings occupy blocks between roads.
 const palette=[0xb8a99a,0x899ca8,0xc0bda9,0x9daca0,0xb5a0a0,0x8e9ba8,0xc4b49b];
-for(let gx=-3;gx<3;gx++) for(let gz=-3;gz<3;gz++){
+for(let gx=-4;gx<4;gx++) for(let gz=-4;gz<4;gz++){
   const cx=gx*42+21, cz=gz*42+21;
   // Two or three buildings per block, leaving alleys.
   for(let k=0;k<3;k++){
@@ -112,7 +116,7 @@ for(let gx=-3;gx<3;gx++) for(let gz=-3;gz<3;gz++){
 
 // Street lamps at intersections.
 const poleMat=mat(0x343b40), lampMat=new THREE.MeshStandardMaterial({color:0xffe6a8,emissive:0x665022});
-for(let x=-126;x<=126;x+=42) for(let z=-126;z<=126;z+=42){
+for(let x=-168;x<=168;x+=42) for(let z=-168;z<=168;z+=42){
   for(const s of [-1,1]){
     const px=x+s*8, pz=z+8;
     const pole=new THREE.Mesh(new THREE.CylinderGeometry(.09,.13,5,8),poleMat);
@@ -123,46 +127,94 @@ for(let x=-126;x<=126;x+=42) for(let z=-126;z<=126;z+=42){
   }
 }
 
-// Player car.
-const car=new THREE.Group(); scene.add(car);
-const carPaint=new THREE.MeshStandardMaterial({color:0x167d83,metalness:.48,roughness:.32});
-const dark=mat(0x17232b,.4), tireMat=mat(0x151719), rimMat=mat(0xb9c2c8,.35);
-box(car,2.05,.65,4.15,0,.78,0,carPaint);
-box(car,1.65,.68,2.05,0,1.38,-.15,glassMat);
-box(car,1.75,.12,1.95,0,1.77,-.15,dark);
-for(const x of [-.9,.9]) for(const z of [-1.35,1.35]){
-  const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.43,.43,.28,18),tireMat);
-  wheel.rotation.z=Math.PI/2; wheel.position.set(x,.48,z); wheel.castShadow=true; car.add(wheel);
-  const rim=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.3,12),rimMat);
-  rim.rotation.z=Math.PI/2; rim.position.copy(wheel.position); car.add(rim);
+// Ten procedurálne vytvorených áut s odlišnou karosériou a detailmi.
+const carSpecs=[
+ {name:'Škoda 120',kind:'boxy',color:0xb8b8b0,body:[1.9,.68,3.8],roof:[1.55,.65,1.9],roofZ:-.05,hood:.45,bumper:0x55585a},
+ {name:'BMW M3',kind:'sedan',color:0x245b9b,body:[2.02,.62,4.25],roof:[1.72,.72,2.25],roofZ:-.12,hood:.55,grille:'double'},
+ {name:'Audi RS',kind:'sport',color:0x4b4d50,body:[2.02,.55,4.35],roof:[1.72,.62,2.15],roofZ:-.12,hood:.65,grille:'wide'},
+ {name:'VW Golf GTI',kind:'hatch',color:0xc52c27,body:[1.95,.62,3.85],roof:[1.7,.72,1.95],roofZ:-.25,hood:.45},
+ {name:'Mercedes-AMG',kind:'luxury',color:0x161b22,body:[2.08,.64,4.55],roof:[1.78,.76,2.35],roofZ:-.12,hood:.72,grille:'star'},
+ {name:'Porsche 911',kind:'sports',color:0xd9d3c4,body:[1.98,.52,4.15],roof:[1.62,.58,1.65],roofZ:-.25,hood:.8,rear:.25},
+ {name:'Bentley Continental',kind:'luxury',color:0x315747,body:[2.12,.7,4.65],roof:[1.82,.78,2.4],roofZ:-.08,hood:.72,grille:'mesh'},
+ {name:'Ferrari 488',kind:'super',color:0xc51e1e,body:[2.05,.48,4.35],roof:[1.58,.48,1.65],roofZ:-.05,hood:.9,rear:.3},
+ {name:'Lamborghini Aventador',kind:'super',color:0xe4c51d,body:[2.12,.48,4.55],roof:[1.58,.48,1.75],roofZ:-.02,hood:1.0,rear:.45},
+ {name:'Koenigsegg Jesko',kind:'hyper',color:0x1c9b8a,body:[2.08,.46,4.6],roof:[1.55,.48,1.8],roofZ:-.04,hood:1.0,rear:.55}
+];
+const dark=mat(0x17232b,.4), tireMat=mat(0x111315,.65), rimMat=mat(0xc5cbd0,.3);
+const chromeMat=mat(0xc8d0d5,.25), blackMat=mat(0x080b0e,.45);
+function buildCar(spec, detailed=true){
+ const g=new THREE.Group(), paint=new THREE.MeshStandardMaterial({color:spec.color,metalness:.55,roughness:.28});
+ const [w,h,l]=spec.body;
+ box(g,w,h,l,0,.72,0,paint);
+ // bonnet and boot give the silhouette more volume
+ box(g,w*.94,.18,l*.28,0,.99,l*.31,paint);
+ box(g,w*.94,.16,l*.2,0,.98,-l*.38,paint);
+ const [rw,rh,rl]=spec.roof;
+ const cabin=box(g,rw,rh,rl,0,1.28,spec.roofZ,glassMat);
+ // roof cap and window pillars
+ box(g,rw*.96,.09,rl*.94,0,1.28+rh/2,spec.roofZ,paint);
+ for(const x of [-rw*.47,rw*.47]){
+  box(g,.09,rh*.92,.11,x,1.28,spec.roofZ-rl*.43,paint);
+  box(g,.09,rh*.92,.11,x,1.28,spec.roofZ+rl*.43,paint);
+ }
+ // lower front/rear bumpers, grille and lights
+ box(g,w*1.02,.19,.16,0,.58,l/2+.035,blackMat);
+ box(g,w*1.02,.18,.16,0,.58,-l/2-.035,chromeMat);
+ const headMat=new THREE.MeshStandardMaterial({color:0xf7f1d8,emissive:0x665c3b});
+ const tailMat=new THREE.MeshStandardMaterial({color:0xb91f20,emissive:0x4b0808});
+ for(const x of [-w*.37,w*.37]){
+  box(g,w*.22,.13,.06,x,.83,l/2+.11,headMat,false);
+  box(g,w*.2,.14,.06,x,.82,-l/2-.11,tailMat,false);
+ }
+ if(spec.grille){
+  const gw=spec.grille==='double'?.62:w*.36;
+  if(spec.grille==='double'){
+   for(const x of [-.32,.32]) box(g,.25,.3,.055,x,.72,l/2+.12,blackMat,false);
+  } else box(g,gw,.28,.055,0,.7,l/2+.12,blackMat,false);
+ }
+ // Wheels, metallic hubs and arches
+ const wheelZ=[-l*.32,l*.32];
+ for(const x of [-w*.49,w*.49]) for(const z of wheelZ){
+  const wh=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.25,20),tireMat);wh.rotation.z=Math.PI/2;wh.position.set(x,.48,z);wh.castShadow=true;g.add(wh);
+  const rim=new THREE.Mesh(new THREE.CylinderGeometry(.235,.235,.27,16),rimMat);rim.rotation.z=Math.PI/2;rim.position.copy(wh.position);g.add(rim);
+  const hub=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,.28,12),chromeMat);hub.rotation.z=Math.PI/2;hub.position.copy(wh.position);g.add(hub);
+ }
+ if(spec.rear){
+  box(g,w*.82,.09,.38,0,1.05,-l*.48,blackMat);
+  for(const x of [-w*.36,w*.36]) box(g,.12,.25,.08,x,1.12,-l*.48,paint);
+ }
+ if(spec.kind==='hyper'||spec.kind==='super'){
+  // sculpted side skirts and sharp aerodynamic splitter
+  box(g,.12,.16,l*.72,-w*.49,.48,0,blackMat);
+  box(g,.12,.16,l*.72,w*.49,.48,0,blackMat);
+  box(g,w*1.08,.08,.42,0,.42,l*.52,blackMat);
+ }
+ if(spec.kind==='luxury'){
+  for(const x of [-.65,.65]){const m=new THREE.Mesh(new THREE.CircleGeometry(.18,20),chromeMat);m.rotation.y=Math.PI/2;m.position.set(x,.88,l/2+.14);g.add(m);}
+ }
+ g.userData.spec=spec; return g;
 }
-for(const x of [-.72,.72]){
-  box(car,.38,.2,.08,x,.82,2.12,mat(0xf4edc5),false);
-  box(car,.38,.2,.08,x,.82,-2.12,mat(0xb83232),false);
-}
-car.position.set(0,0,5);
+const carSelect=document.querySelector('#carSelect');
+carSpecs.forEach((s,i)=>{const o=document.createElement('option');o.value=i;o.textContent=`${i+1}. ${s.name}`;carSelect.appendChild(o);});
+let selectedCar=0;
+let car=buildCar(carSpecs[selectedCar]);scene.add(car);
+function chooseCar(i){selectedCar=(i+10)%10;const pos=car.position.clone(),rot=car.rotation.y;scene.remove(car);car=buildCar(carSpecs[selectedCar]);car.position.copy(pos);car.rotation.y=rot;scene.add(car);carSelect.value=String(selectedCar);showMessage(`Vybrané: ${carSpecs[selectedCar].name}`);}
+carSelect.addEventListener('change',()=>chooseCar(Number(carSelect.value)));
 let speed=0, heading=0;
 const keys={};
-addEventListener('keydown',e=>{keys[e.code]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();});
+addEventListener('keydown',e=>{keys[e.code]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(/^Digit[0-9]$/.test(e.code))chooseCar(e.code==='Digit0'?9:Number(e.code.slice(5))-1);if(e.code==='KeyR'){car.position.set(0,0,5);heading=0;speed=0;showMessage('Auto je späť na ceste.');}});
 addEventListener('keyup',e=>keys[e.code]=false);
 addEventListener('blur',()=>Object.keys(keys).forEach(k=>keys[k]=false));
 
+// Traffic uses the same ten body styles, so the city feels less repetitive.
 const traffic=[];
-const trafficColors=[0xd5a33e,0x426b9a,0xb64c42,0xd7d8d2,0x47765e];
-for(let i=0;i<9;i++){
-  const t=new THREE.Group();
-  const color=mat(trafficColors[i%trafficColors.length],.4);
-  box(t,1.8,.58,3.7,0,.68,0,color);
-  box(t,1.45,.58,1.8,0,1.2,-.12,glassMat);
-  for(const x of [-.8,.8])for(const z of [-1.15,1.15]){
-    const wh=new THREE.Mesh(new THREE.CylinderGeometry(.35,.35,.22,12),tireMat);
-    wh.rotation.z=Math.PI/2;wh.position.set(x,.4,z);t.add(wh);
-  }
-  const lane=(i%2===0)?-2.4:2.4;
-  const row=Math.floor(i/2);
-  t.position.set((i%2===0?1:-1)*lane,0,-115+row*49);
-  t.rotation.y=(i%2===0?0:Math.PI);
-  scene.add(t); traffic.push({mesh:t,dir:i%2===0?1:-1,lane:lane,phase:row});
+for(let i=0;i<14;i++){
+ const spec=carSpecs[(i*3+1)%carSpecs.length],t=buildCar(spec,false);
+ const lane=(i%2===0)?-2.4:2.4,row=Math.floor(i/2);
+ t.scale.setScalar(.78);
+ t.position.set((i%2===0?1:-1)*lane,0,-205+row*58);
+ t.rotation.y=(i%2===0?0:Math.PI);
+ scene.add(t);traffic.push({mesh:t,dir:i%2===0?1:-1,lane,phase:row});
 }
 
 const clock=new THREE.Clock();
@@ -185,8 +237,8 @@ function update(dt){
   car.position.x+=Math.sin(heading)*speed*dt;
   car.position.z+=Math.cos(heading)*speed*dt;
   // Keep the car inside the playable district.
-  car.position.x=THREE.MathUtils.clamp(car.position.x,-160,160);
-  car.position.z=THREE.MathUtils.clamp(car.position.z,-160,160);
+  car.position.x=THREE.MathUtils.clamp(car.position.x,-220,220);
+  car.position.z=THREE.MathUtils.clamp(car.position.z,-220,220);
   // Simple building collision: revert if too close to a block footprint.
   const x=car.position.x,z=car.position.z;
   const roadX=Math.abs(Math.round(x/42)*42-x);
@@ -194,8 +246,8 @@ function update(dt){
   if(roadX>7.5 && roadZ>7.5){car.position.copy(old);speed*=-.22;}
   for(const t of traffic){
     t.mesh.position.z+=t.dir*dt*9;
-    if(t.mesh.position.z>155)t.mesh.position.z=-155;
-    if(t.mesh.position.z<-155)t.mesh.position.z=155;
+    if(t.mesh.position.z>215)t.mesh.position.z=-215;
+    if(t.mesh.position.z<-215)t.mesh.position.z=215;
     const dx=car.position.x-t.mesh.position.x,dz=car.position.z-t.mesh.position.z;
     if(dx*dx+dz*dz<8){speed*=.94;}
   }
@@ -204,7 +256,7 @@ function update(dt){
   camera.position.lerp(tmp,1-Math.pow(.001,dt));
   camera.lookAt(car.position.x,1.1,car.position.z);
   const kmh=Math.round(Math.abs(speed)*3.6);
-  document.querySelector('#status').innerHTML=`Rýchlosť: ${kmh} km/h<br>Režim: voľná jazda`;
+  document.querySelector('#status').innerHTML=`Rýchlosť: ${kmh} km/h<br>Auto: ${carSpecs[selectedCar].name}<br>Režim: voľná jazda`;
   if(msgTimer>0){msgTimer-=dt;if(msgTimer<=0)message.style.opacity=0;}
 }
 function animate(){
@@ -214,7 +266,7 @@ function animate(){
 }
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 document.querySelector('#loading').style.display='none';
-showMessage('Vitaj v CITY LIFE — vyraz do ulíc!');
+showMessage('Vitaj v CITY LIFE — vyber si auto v garáži!');
 animate();
 </script>
 </body>
