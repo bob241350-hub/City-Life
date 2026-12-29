@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CITY LIFE — 3D prototyp</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; overflow:hidden; background:#101820; font-family:Arial, sans-serif; color:#fff; }
+  #game { width:100vw; height:100vh; display:block; }
+  #hud { position:fixed; inset:16px auto auto 16px; z-index:2; pointer-events:none; }
+  .panel { background:rgba(9,16,24,.78); border:1px solid rgba(255,255,255,.16); border-radius:12px; padding:12px 15px; backdrop-filter: blur(8px); }
+  #brand { font-weight:800; letter-spacing:2px; font-size:18px; }
+  #status { margin-top:7px; color:#c7d4df; font-size:13px; line-height:1.55; }
+  #help { position:fixed; right:16px; bottom:16px; max-width:270px; z-index:2; font-size:12px; line-height:1.6; color:#d5e0e8; }
+  #help strong { color:#fff; }
+  #center { position:fixed; inset:0; display:grid; place-items:center; pointer-events:none; z-index:1; }
+  #message { opacity:0; transition:opacity .2s; background:rgba(5,12,18,.75); padding:12px 18px; border-radius:10px; font-size:14px; }
+  #loading { position:fixed; inset:0; display:grid; place-items:center; z-index:5; background:#101820; color:#fff; font-size:16px; }
+  @media(max-width:600px){ #help{left:12px;right:12px;bottom:12px;max-width:none} #hud{top:12px;left:12px} }
+</style>
+</head>
+<body>
+<div id="loading">Načítavam CITY LIFE…</div>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div class="panel">
+    <div id="brand">CITY LIFE <span style="color:#67d6b1">/</span> 3D</div>
+    <div id="status">Rýchlosť: 0 km/h<br>Režim: voľná jazda</div>
+  </div>
+</div>
+<div id="center"><div id="message"></div></div>
+<div id="help" class="panel"><strong>OVLÁDANIE</strong><br>W / ↑ — plyn &nbsp; S / ↓ — brzda / spiatočka<br>A / ← a D / → — zatáčanie<br>Medzerník — ručná brzda<br>R — vrátiť auto na cestu</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const canvas = document.querySelector('#game');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9bb7c8);
+scene.fog = new THREE.Fog(0x9bb7c8, 95, 250);
+const camera = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, .1, 400);
+
+scene.add(new THREE.HemisphereLight(0xdcecff, 0x52604e, 2.0));
+const sun = new THREE.DirectionalLight(0xfff0d7, 2.4);
+sun.position.set(-45, 80, 35); sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-110; sun.shadow.camera.right=110;
+sun.shadow.camera.top=110; sun.shadow.camera.bottom=-110;
+scene.add(sun);
+
+const mat = (color, roughness=.85) => new THREE.MeshStandardMaterial({color, roughness});
+const groundMat=mat(0x64745e), roadMat=mat(0x30363c), lineMat=mat(0xe4e0c9);
+const sidewalkMat=mat(0x9a9b91), glassMat=new THREE.MeshStandardMaterial({color:0x8db6c8,roughness:.3,metalness:.15});
+const world = new THREE.Group(); scene.add(world);
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(360,360),groundMat);
+ground.rotation.x=-Math.PI/2; ground.position.y=-.08; ground.receiveShadow=true; world.add(ground);
+
+function box(parent,w,h,d,x,y,z,material,cast=true){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
+  m.position.set(x,y,z); m.castShadow=cast; m.receiveShadow=true; parent.add(m); return m;
+}
+
+// Grid of broad roads and sidewalks.
+for(let i=-3;i<=3;i++){
+  const p=i* thirty();
+  const roadV=new THREE.Mesh(new THREE.PlaneGeometry(13,360),roadMat);
+  roadV.rotation.x=-Math.PI/2; roadV.position.set(p,.005,0); world.add(roadV);
+  const roadH=new THREE.Mesh(new THREE.PlaneGeometry(360,13),roadMat);
+  roadH.rotation.x=-Math.PI/2; roadH.position.set(0,.006,p); world.add(roadH);
+  for(let n=-5;n<=5;n++){
+    const z=n*12;
+    if(Math.abs(z-p)>8){
+      box(world,.16,.025,4.2,p,.035,z,lineMat,false);
+      box(world,4.2,.025,.16,z,.036,p,lineMat,false);
+    }
+  }
+}
+function thirty(){return 42;}
+
+// Buildings occupy blocks between roads.
+const palette=[0xb8a99a,0x899ca8,0xc0bda9,0x9daca0,0xb5a0a0,0x8e9ba8,0xc4b49b];
+for(let gx=-3;gx<3;gx++) for(let gz=-3;gz<3;gz++){
+  const cx=gx*42+21, cz=gz*42+21;
+  // Two or three buildings per block, leaving alleys.
+  for(let k=0;k<3;k++){
+    const x=cx+(k===0?-8:k===1?8:0), z=cz+(k===2?8:-7);
+    const w=k===2?11:9, d=k===2?9:10, h=10+((Math.abs(gx*7+gz*11+k*5)%5)*4);
+    const bmat=mat(palette[Math.abs(gx*3+gz*5+k*2)%palette.length]);
+    box(world,w,h,d,x,h/2,z,bmat);
+    box(world,w+.25,.45,d+.25,x,h+.22,z,mat(0x454d55));
+    // Repeating windows on the visible front and side.
+    const win=mat(0x456577,.35);
+    for(let yy=3;yy<h-1;yy+=3){
+      for(let xx=-w/2+1.2;xx<w/2-.5;xx+=2.4){
+        box(world,.95,1.15,.06,x+xx,yy,z+d/2+.035,win,false);
+        box(world,.06,1.15,.95,x+w/2+.035,yy,z+xx,win,false);
+      }
+    }
+    // Ground-floor storefront.
+    box(world,w*.72,2.4,.08,x,1.4,z+d/2+.08,mat(0x344c50),false);
+  }
+}
+
+// Street lamps at intersections.
+const poleMat=mat(0x343b40), lampMat=new THREE.MeshStandardMaterial({color:0xffe6a8,emissive:0x665022});
+for(let x=-126;x<=126;x+=42) for(let z=-126;z<=126;z+=42){
+  for(const s of [-1,1]){
+    const px=x+s*8, pz=z+8;
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(.09,.13,5,8),poleMat);
+    pole.position.set(px,2.5,pz); pole.castShadow=true; world.add(pole);
+    box(world,.85,.12,.12,px+.35,4.9,pz,poleMat);
+    const bulb=new THREE.Mesh(new THREE.SphereGeometry(.22,10,8),lampMat);
+    bulb.position.set(px+.7,4.8,pz); world.add(bulb);
+  }
+}
+
+// Player car.
+const car=new THREE.Group(); scene.add(car);
+const carPaint=new THREE.MeshStandardMaterial({color:0x167d83,metalness:.48,roughness:.32});
+const dark=mat(0x17232b,.4), tireMat=mat(0x151719), rimMat=mat(0xb9c2c8,.35);
+box(car,2.05,.65,4.15,0,.78,0,carPaint);
+box(car,1.65,.68,2.05,0,1.38,-.15,glassMat);
+box(car,1.75,.12,1.95,0,1.77,-.15,dark);
+for(const x of [-.9,.9]) for(const z of [-1.35,1.35]){
+  const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.43,.43,.28,18),tireMat);
+  wheel.rotation.z=Math.PI/2; wheel.position.set(x,.48,z); wheel.castShadow=true; car.add(wheel);
+  const rim=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.3,12),rimMat);
+  rim.rotation.z=Math.PI/2; rim.position.copy(wheel.position); car.add(rim);
+}
+for(const x of [-.72,.72]){
+  box(car,.38,.2,.08,x,.82,2.12,mat(0xf4edc5),false);
+  box(car,.38,.2,.08,x,.82,-2.12,mat(0xb83232),false);
+}
+car.position.set(0,0,5);
+let speed=0, heading=0;
+const keys={};
+addEventListener('keydown',e=>{keys[e.code]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();});
+addEventListener('keyup',e=>keys[e.code]=false);
+addEventListener('blur',()=>Object.keys(keys).forEach(k=>keys[k]=false));
+
+const traffic=[];
+const trafficColors=[0xd5a33e,0x426b9a,0xb64c42,0xd7d8d2,0x47765e];
+for(let i=0;i<9;i++){
+  const t=new THREE.Group();
+  const color=mat(trafficColors[i%trafficColors.length],.4);
+  box(t,1.8,.58,3.7,0,.68,0,color);
+  box(t,1.45,.58,1.8,0,1.2,-.12,glassMat);
+  for(const x of [-.8,.8])for(const z of [-1.15,1.15]){
+    const wh=new THREE.Mesh(new THREE.CylinderGeometry(.35,.35,.22,12),tireMat);
+    wh.rotation.z=Math.PI/2;wh.position.set(x,.4,z);t.add(wh);
+  }
+  const lane=(i%2===0)?-2.4:2.4;
+  const row=Math.floor(i/2);
+  t.position.set((i%2===0?1:-1)*lane,0,-115+row*49);
+  t.rotation.y=(i%2===0?0:Math.PI);
+  scene.add(t); traffic.push({mesh:t,dir:i%2===0?1:-1,lane:lane,phase:row});
+}
+
+const clock=new THREE.Clock();
+const tmp=new THREE.Vector3();
+const message=document.querySelector('#message');
+let msgTimer=0;
+function showMessage(s){message.textContent=s;message.style.opacity=1;msgTimer=2;}
+function update(dt){
+  const forward=keys.KeyW||keys.ArrowUp, back=keys.KeyS||keys.ArrowDown;
+  const left=keys.KeyA||keys.ArrowLeft, right=keys.KeyD||keys.ArrowRight;
+  if(forward) speed+=22*dt;
+  if(back) speed-=30*dt;
+  speed*=Math.pow(keys.Space?.91:.985,dt*60);
+  speed=THREE.MathUtils.clamp(speed,-12,34);
+  const steer=(left?1:0)-(right?1:0);
+  const steerFactor=Math.min(Math.abs(speed)/7,1);
+  heading+=steer*1.65*steerFactor*dt*(speed>=0?1:-1);
+  car.rotation.y=heading;
+  const old=car.position.clone();
+  car.position.x+=Math.sin(heading)*speed*dt;
+  car.position.z+=Math.cos(heading)*speed*dt;
+  // Keep the car inside the playable district.
+  car.position.x=THREE.MathUtils.clamp(car.position.x,-160,160);
+  car.position.z=THREE.MathUtils.clamp(car.position.z,-160,160);
+  // Simple building collision: revert if too close to a block footprint.
+  const x=car.position.x,z=car.position.z;
+  const roadX=Math.abs(Math.round(x/42)*42-x);
+  const roadZ=Math.abs(Math.round(z/42)*42-z);
+  if(roadX>7.5 && roadZ>7.5){car.position.copy(old);speed*=-.22;}
+  for(const t of traffic){
+    t.mesh.position.z+=t.dir*dt*9;
+    if(t.mesh.position.z>155)t.mesh.position.z=-155;
+    if(t.mesh.position.z<-155)t.mesh.position.z=155;
+    const dx=car.position.x-t.mesh.position.x,dz=car.position.z-t.mesh.position.z;
+    if(dx*dx+dz*dz<8){speed*=.94;}
+  }
+  // Smooth chase camera.
+  tmp.set(car.position.x-Math.sin(heading)*10,6.2,car.position.z-Math.cos(heading)*10);
+  camera.position.lerp(tmp,1-Math.pow(.001,dt));
+  camera.lookAt(car.position.x,1.1,car.position.z);
+  const kmh=Math.round(Math.abs(speed)*3.6);
+  document.querySelector('#status').innerHTML=`Rýchlosť: ${kmh} km/h<br>Režim: voľná jazda`;
+  if(msgTimer>0){msgTimer-=dt;if(msgTimer<=0)message.style.opacity=0;}
+}
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),.04);
+  update(dt);renderer.render(scene,camera);
+}
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+document.querySelector('#loading').style.display='none';
+showMessage('Vitaj v CITY LIFE — vyraz do ulíc!');
+animate();
+</script>
+</body>
+</html>
